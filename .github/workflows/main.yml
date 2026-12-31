@@ -1,50 +1,57 @@
-name: Deploy CDK Stack
+name: Deploy to GitHub Pages
 
-# Controls when the action will run. Invokes the workflow on push events but only for the main branch
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
-env:
-  AWS_REGION: "us-east-1" #Change to reflect your Region
-
-# Permission can be added at job level or workflow level
 permissions:
-  id-token: write # This is required for requesting the JWT
-  contents: read # This is required for actions/checkout
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  DeployCDK:
+  build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dist
     steps:
-      - name: Git clone the repository
-        uses: actions/checkout@v3
-      - name: configure aws credentials
-        uses: aws-actions/configure-aws-credentials@v1.7.0
-        with:
-          role-to-assume: "arn:aws:iam::185873083718:role/github-www"
-          role-session-name: GitHub_to_AWS_via_FederatedOIDC
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Set Node.js
-        uses: actions/setup-node@v3
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22.x
-      - name: Restore cache
-        id: restore-cache
-        uses: actions/cache/restore@v3
-        with:
-          key: ${{ runner.os }}-CDK
-          path: |
-            cdk.out
+          cache: npm
+          cache-dependency-path: dist/package-lock.json
+
       - name: Install dependencies
-        run: yarn install
-      - name: CDK Deploy
-        run: |
-          yarn run deploy
-      - name: Save cache
-        uses: actions/cache/save@v3
+        run: npm ci
+
+      - name: Build site
+        run: npm run build && ./bundle.sh ../_site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          key: ${{ steps.restore-cache.outputs.cache-primary-key }}
-          path: |
-            cdk.out
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

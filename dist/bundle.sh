@@ -1,8 +1,6 @@
 #!/bin/bash
+set -euo pipefail
 
-if [[ $PWD != "/asset-input" ]]; then
-  echo "This command should only be run inside of a CDK bundling command. Aborting"
-  exit 1
-fi
-
-cp -vr index.html robots.txt sitemap.xml css img vendor /asset-output/
+OUTPUT_DIR="${1:-../_site}"
+mkdir -p "$OUTPUT_DIR"
+cp -vr CNAME index.html robots.txt sitemap.xml css img vendor "$OUTPUT_DIR/"
